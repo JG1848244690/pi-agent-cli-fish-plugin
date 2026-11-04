@@ -16,7 +16,7 @@
 | `feat/opencode-fish` | Pi 插件 + OpenCode TUI 插件（`packages/opencode-fish`） | 想 Pi / OpenCode 一起用，或想试实时进度同步 |
 
 - `main` 是稳定线；`feat/opencode-fish` 是当前开发线，多了 OpenCode 版、`alt+h`、跨 CLI 实时同步。
-- OpenCode 版目前是**实验性**的：只有常驻一行 + 键盘翻页，没有鼠标和多行阅读模式。
+- OpenCode 版目前是**实验性**的：常驻一行 + 键盘翻页 + 全文搜索，没有鼠标、书架和多行阅读模式。
 - 分支还没合并回 `main`。
 - 以后会迁成完整 monorepo：`packages/core` + `packages/pi-fish` + `packages/opencode-fish`，然后分别发布 npm。现在为了不破坏本机 Pi 的加载路径，Pi 包仍在仓库根目录。
 
@@ -192,13 +192,16 @@ Pi 版有两种形态：
 
 ## OpenCode 用法
 
-目前只有常驻一行，显示在 composer 上方。
+OpenCode 版目前有常驻一行和全文搜索，显示在 composer 上方。
 
 | 命令 / 键 | 作用 |
 |---|---|
 | `/fish <path>` | 打开书；不带参数恢复上次的书 |
 | `alt+j` / `/fish-next` | 下一行 |
 | `alt+k` / `/fish-prev` | 上一行 |
+| `/fish-find <文本>` | 全书搜索并跳到最近一处；`/fish-find off` 取消 |
+| `alt+n` / `/fish-find-next` | 下一处命中 |
+| `/fish-find-prev` | 上一处命中 |
 | `/fish-save` | 立即保存 |
 | `/fish-close` | 合上（进度保留） |
 | `alt+m` / `alt+h` | 显示 / 隐藏 |
@@ -207,7 +210,8 @@ Pi 版有两种形态：
 限制：
 
 - 没有鼠标翻页（OpenCode TUI 插件 API 不暴露鼠标事件）；
-- 没有多行阅读模式；
+- 没有多行阅读模式、书架；
+- 搜索一次最多 500 处命中，命中的词不会单独高亮（只有一行，靠 toast 显示第几处）；
 - 宽度固定 66 列；
 - 进度与 Pi 共享，实时跟随。
 

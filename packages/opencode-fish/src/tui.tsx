@@ -19,6 +19,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 
 import { advanceFrom, anchorFor, backFrom, charsAt, percentOfPage, posFromChars } from "../../../src/paging.ts";
 import { chapterAt, loadBook, pageAt, textWidth, type Book, type Pos } from "../../../src/reader.ts";
+import { findMatches, indexFrom, MATCH_LIMIT, normalizeQuery, type Match } from "../../../src/search.ts";
 import { loadState, saveState, watchState, type FishState } from "../../../src/state.ts";
 
 /** The single-line widget wraps at 66 columns, like the Pi version. */
@@ -54,6 +55,8 @@ export default Plugin.define({
     let unregisterSlot: (() => void) | null = null;
     /** Timestamp of the last entry this process wrote, to ignore our own watcher event. */
     let lastSavedAt = 0;
+    /** Active search: hits in document order and the one we last jumped to. */
+    let search: { query: string; matches: Match[]; index: number } | null = null;
 
     const toast = (message: string, variant: "info" | "success" | "warning" | "error" = "info") =>
       context.ui.toast.show({ message, variant });
@@ -104,6 +107,72 @@ export default Plugin.define({
       persist();
     };
 
+    const jumpToMatch = (match: Match): void => {
+      if (!book) return;
+      const para = Math.max(0, Math.min(match.para, book.paragraphs.length - 1));
+      const pos = posFromChars(book, para, match.at, BODY_WIDTH);
+      // Store the start of the line that holds the hit, not the hit itself:
+      // Pi stores the same thing, so both surfaces print the same percentage.
+      const chars = charsAt(book, pos, anchorFor(book, pos, BODY_WIDTH), BODY_WIDTH);
+      updateView((draft) => {
+        draft.para = pos.para;
+        draft.chars = chars;
+      });
+      mount();
+      persist();
+    };
+
+    const showMatch = (index: number): void => {
+      if (!search || !book) return;
+      const count = search.matches.length;
+      const at = ((index % count) + count) % count;
+      search.index = at;
+      const match = search.matches[at];
+      jumpToMatch(match);
+      const chapter = chapterAt(book, { para: match.para, line: 0 });
+      const meta = [`${at + 1}/${count}${count >= MATCH_LIMIT ? "+" : ""}`];
+      if (chapter) meta.push(`ch.${chapter.number}`);
+      toast(`“${search.query}” · ${meta.join(" · ")}`);
+    };
+
+    const find = (raw: string): void => {
+      if (!book) {
+        toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
+        return;
+      }
+      const query = normalizeQuery(raw);
+      if (!query) {
+        search = null;
+        toast("fish: 已取消搜索", "info");
+        return;
+      }
+      const matches = findMatches(book, query);
+      if (!matches.length) {
+        search = null;
+        toast(`fish: 没有找到“${query}”`, "warning");
+        return;
+      }
+      search = { query, matches, index: 0 };
+      showMatch(indexFrom(matches, view.para, view.chars, 1));
+    };
+
+    const promptFind = async (): Promise<void> => {
+      if (!book) {
+        toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
+        return;
+      }
+      const answer = await context.ui.dialog.prompt({ title: "Fish: 搜索", placeholder: "关键词" });
+      if (answer) find(answer);
+    };
+
+    const stepMatch = (direction: 1 | -1): void => {
+      if (!search) {
+        void promptFind();
+        return;
+      }
+      showMatch(search.index + direction);
+    };
+
     const open = (raw: string, resume?: { para: number; chars: number }): boolean => {
       // Refresh `last`/`books` so a book opened in Pi is picked up here too.
       piState = loadState(agentDir);
@@ -122,6 +191,7 @@ export default Plugin.define({
       }
 
       book = loaded;
+      search = null;
       const saved = resume ?? piState.books[file];
       const para = Math.max(0, Math.min(saved?.para ?? 0, loaded.paragraphs.length - 1));
       const chars = Math.max(0, saved?.chars ?? 0);
@@ -169,6 +239,7 @@ export default Plugin.define({
     const close = (): void => {
       if (book) persist();
       book = null;
+      search = null;
       unmount();
       toast("fish: 已合上", "info");
     };
@@ -298,6 +369,37 @@ export default Plugin.define({
           },
         },
         {
+          id: "fish.find",
+          title: "Fish: search the book",
+          slash: { name: "fish-find", arguments: true },
+          run: (input) => {
+            const raw = (input ?? "").trim();
+            if (raw.toLowerCase() === "off") {
+              search = null;
+              toast("fish: 已取消搜索", "info");
+              return;
+            }
+            if (raw) {
+              find(raw);
+              return;
+            }
+            void promptFind();
+          },
+        },
+        {
+          id: "fish.find.next",
+          title: "Fish: next match",
+          bind: "alt+n",
+          slash: { name: "fish-find-next" },
+          run: () => stepMatch(1),
+        },
+        {
+          id: "fish.find.prev",
+          title: "Fish: previous match",
+          slash: { name: "fish-find-prev" },
+          run: () => stepMatch(-1),
+        },
+        {
           id: "fish.save",
           title: "Fish: save progress",
           slash: { name: "fish-save" },
@@ -310,7 +412,7 @@ export default Plugin.define({
           run: () => close(),
         },
       ],
-      bindings: ["fish.next", "fish.prev", "fish.toggle", "fish.toggle.h"],
+      bindings: ["fish.next", "fish.prev", "fish.toggle", "fish.toggle.h", "fish.find.next"],
     }));
 
     return () => {
