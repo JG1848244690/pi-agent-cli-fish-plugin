@@ -15,7 +15,7 @@
  *    that step, which keeps the final page on screen.
  */
 
-import { pageAt, pageBack, wrapParagraph, type Book, type Pos } from "./reader.ts";
+import { pageAt, pageBack, percentAtChars, wrapParagraph, type Book, type Pos } from "./reader.ts";
 
 export interface WidthAnchor {
   width: number;
@@ -118,4 +118,17 @@ export function backFrom(
 export function atBookEnd(book: Book, pos: Pos, width: number, maxLines: number): boolean {
   const page = pageAt(book, pos, width, Math.max(1, Math.floor(maxLines)));
   return page.lines.length > 0 && page.end.para >= book.paragraphs.length;
+}
+
+/**
+ * Progress for whatever surface is showing `pos`.
+ *
+ * The page that reaches the end of the book starts a few hundred characters
+ * before the last one, so plain character progress would read 97% (or 50% in a
+ * short story) while you are looking at the final screen. Every surface shows
+ * 100% there instead; everywhere else it is the exact character offset, so the
+ * widget, the reader and the bookshelf cannot disagree.
+ */
+export function percentOfPage(book: Book, pos: Pos, width: number, maxLines: number, chars: number): number {
+  return atBookEnd(book, pos, width, maxLines) ? 100 : percentAtChars(book, chars);
 }

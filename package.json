@@ -18,9 +18,13 @@
     ]
   },
   "scripts": {
-    "test": "node --test test/reader.test.ts test/state.test.ts test/library.test.ts test/epub.test.ts test/manual.test.ts test/paging.test.ts test/search.test.ts test/widget.test.ts test/wheel.test.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc -p .",
     "preview": "node test/preview.ts",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test && npm run typecheck"
+  },
+  "engines": {
+    "node": ">=24"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
@@ -32,5 +36,10 @@
     "TUTORIAL.md",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.5.0",
+    "@earendil-works/pi-tui": "^1.5.0",
+    "typescript": "^5.9.3"
+  }
 }

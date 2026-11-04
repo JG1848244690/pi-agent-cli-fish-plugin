@@ -11,10 +11,11 @@ import {
   backFrom,
   charsAt,
   charsInParagraph,
+  percentOfPage,
   posFromChars,
   reanchor,
 } from "../src/paging.ts";
-import { loadBook, pageAt, wrapParagraph } from "../src/reader.ts";
+import { loadBook, pageAt, percentAtChars, wrapParagraph } from "../src/reader.ts";
 
 function makeBook(): ReturnType<typeof loadBook> {
   const dir = mkdtempSync(join(tmpdir(), "pi-fish-paging-"));
@@ -158,4 +159,39 @@ test("posFromChars clamps beyond the end of a paragraph", () => {
   const wrapped = wrapParagraph(book.paragraphs[1], 40);
   const far = posFromChars(book, 1, 1_000_000, 40);
   assert.deepEqual(far, { para: 1, line: wrapped.length - 1 });
+});
+
+/** Walk to the final page of the book and hand back its start position. */
+function lastPage(book: ReturnType<typeof loadBook>, width: number, lines: number) {
+  let pos = START;
+  let anchor = anchorFor(book, pos, width);
+  for (;;) {
+    const step = advanceFrom(book, pos, anchor, width, lines, 1);
+    if (!step.moved) break;
+    pos = step.pos;
+    anchor = step.anchor;
+  }
+  return { pos, chars: (book.prefixChars[pos.para] ?? 0) + charsAt(book, pos, anchor, width) };
+}
+
+test("percentOfPage reads 100% on the final page of a short book", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pi-fish-paging-end-"));
+  const file = join(dir, "short.txt");
+  // ~1000 characters: the last reader page starts around the middle, so plain
+  // character progress would read ~50%.
+  writeFileSync(file, Array.from({ length: 10 }, () => "陈平安蹲在泥瓶巷的墙根下。".repeat(4)).join("\n"), "utf8");
+  const book = loadBook(file);
+
+  const { pos, chars } = lastPage(book, 94, 15);
+  assert.ok(atBookEnd(book, pos, 94, 15), "we really are on the final page");
+  assert.ok(percentAtChars(book, chars) < 100, `precondition: raw progress ${percentAtChars(book, chars)}% is short of 100`);
+  assert.equal(percentOfPage(book, pos, 94, 15, chars), 100);
+});
+
+test("percentOfPage stays exact away from the end", () => {
+  const book = makeBook();
+  const pos = { para: 1, line: 0 };
+  const chars = (book.prefixChars[1] ?? 0) + 0;
+  assert.equal(percentOfPage(book, pos, 66, 1, chars), percentAtChars(book, chars));
+  assert.ok(percentOfPage(book, pos, 66, 1, chars) < 100);
 });

@@ -17,8 +17,8 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
-import { advanceFrom, anchorFor, atBookEnd, backFrom, charsAt, posFromChars } from "../../../src/paging.ts";
-import { chapterAt, loadBook, pageAt, percentAt, type Book, type Pos } from "../../../src/reader.ts";
+import { advanceFrom, anchorFor, backFrom, charsAt, percentOfPage, posFromChars } from "../../../src/paging.ts";
+import { chapterAt, loadBook, pageAt, textWidth, type Book, type Pos } from "../../../src/reader.ts";
 import { loadState, saveState, watchState, type FishState } from "../../../src/state.ts";
 
 /** The single-line widget wraps at 66 columns, like the Pi version. */
@@ -64,8 +64,14 @@ export default Plugin.define({
       return posFromChars(book, para, view.chars, BODY_WIDTH);
     };
 
-    const percentOf = (pos: Pos): number =>
-      book ? (atBookEnd(book, pos, BODY_WIDTH, 1) ? 100 : percentAt(book, pos, BODY_WIDTH)) : 0;
+    const percentOf = (pos: Pos): number => {
+      if (!book) return 0;
+      // Character based and end-aware, so this line and Pi's widget agree on the
+      // same number at the same position (including 100% on the last page).
+      const within = Math.min(book.paragraphs[pos.para]?.length ?? 0, view.chars);
+      const chars = (book.prefixChars[pos.para] ?? 0) + within;
+      return percentOfPage(book, pos, BODY_WIDTH, 1, chars);
+    };
 
     /** Write the current line into Pi's state file (merge happens there). */
     const persist = (): void => {
@@ -130,10 +136,12 @@ export default Plugin.define({
       return true;
     };
 
-    const step = (direction: 1 | -1): void => {
+    const step = (direction: 1 | -1, quiet = false): void => {
       const pos = currentPos();
       if (!book || !pos) {
-        toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
+        // Bound to alt+j / alt+k globally, so staying silent matters: a warning
+        // toast on every keypress while no book is open would be noise.
+        if (!quiet) toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
         return;
       }
       if (direction > 0) {
@@ -198,7 +206,10 @@ export default Plugin.define({
           if (!pos || !line) return null;
           const percent = percentOf(pos);
           const body = `${GUTTER}${line.text}`;
-          const pad = Math.max(GAP, BODY_WIDTH + GUTTER.length - line.text.length - PROGRESS_SLOT);
+          // `line.text.length` counts UTF-16 units, but the terminal pads by
+          // display columns: a Chinese character is two. Measuring in columns is
+          // what keeps the percentage at the right edge of one 66-column line.
+          const pad = Math.max(GAP, BODY_WIDTH + GUTTER.length - textWidth(line.text) - PROGRESS_SLOT);
           return <text fg={context.theme.text.muted}>{`${body}${" ".repeat(pad)}${`${percent}%`.padStart(PROGRESS_SLOT)}`}</text>;
         },
       });
@@ -244,14 +255,14 @@ export default Plugin.define({
           title: "Fish: next line",
           bind: "alt+j",
           slash: { name: "fish-next" },
-          run: () => step(1),
+          run: () => step(1, true),
         },
         {
           id: "fish.prev",
           title: "Fish: previous line",
           bind: "alt+k",
           slash: { name: "fish-prev" },
-          run: () => step(-1),
+          run: () => step(-1, true),
         },
         {
           id: "fish.toggle",

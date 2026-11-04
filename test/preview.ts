@@ -1,49 +1,48 @@
 /**
- * Preview the widget rendering without starting Pi.
+ * Preview the always-on widget rendering without starting Pi.
  *
- *   node test/preview.ts "..\小说.txt" [width] [pages]
+ *   node test/preview.ts "..\小说.txt" [width]
+ *
+ * The body is wrapped at `widgetBodyWidth(width)` — the same call the widget
+ * makes — so what you see here is what Pi puts above the editor.
  */
 
 import { basename } from "node:path";
-import { loadBook, pageAt, pageBack, percentAt } from "../src/reader.ts";
-import { FishWidget } from "../src/widget.ts";
+import { advanceFrom, backFrom } from "../src/paging.ts";
+import { loadBook } from "../src/reader.ts";
+import { FishWidget, widgetBodyWidth } from "../src/widget.ts";
 
-const files = process.argv[2];
-if (!files) {
-  console.error("usage: node test/preview.ts <novel.txt> [width] [pages]");
+const file = process.argv[2];
+if (!file) {
+  console.error("usage: node test/preview.ts <novel.txt|novel.epub> [width]");
   process.exit(1);
 }
 
 const width = Number.parseInt(process.argv[3] ?? "80", 10);
-const pageLines = Number.parseInt(process.argv[4] ?? "6", 10);
-
-const book = loadBook(files);
-const state = {
-  book,
-  pos: { para: 0, line: 0 },
-  fakeName: "session.ts",
-  pageLines,
-};
-
+const book = loadBook(file);
+const state = { book, pos: { para: 0, line: 0 }, fakeName: "session.ts" };
 const theme = { fg: (_token: string, text: string) => text };
 const widget = new FishWidget(state, theme, { requestRender() {} });
 
-console.log(`# ${basename(book.path)}  encoding=${book.encoding}  paragraphs=${book.paragraphs.length}  chapters=${book.chapterParas.length}`);
+const show = (label: string): void => {
+  widget.invalidate();
+  if (label) console.log(`--- ${label} ---`);
+  for (const line of widget.render(width)) console.log(line);
+  console.log("");
+};
+
+console.log(
+  `# ${basename(book.path)}  encoding=${book.encoding}  paragraphs=${book.paragraphs.length}  chapters=${book.chapterParas.length}`,
+);
+console.log(`# width=${width}  body=${widgetBodyWidth(width)}`);
 console.log("");
 
-let page = pageAt(book, state.pos, width - 6, pageLines);
-for (const line of widget.render(width)) console.log(line);
-
-console.log("");
-console.log("--- next ---");
-state.pos = page.end;
-page = pageAt(book, state.pos, width - 6, pageLines);
-for (const line of widget.render(width)) console.log(line);
-
-console.log("");
-console.log("--- prev ---");
-state.pos = pageBack(book, state.pos, width - 6, pageLines);
-for (const line of widget.render(width)) console.log(line);
-
-console.log("");
-console.log(`percent at page 2: ${percentAt(book, state.pos)}%`);
+const body = widgetBodyWidth(width);
+state.pos = advanceFrom(book, state.pos, null, body, 1, 1).pos;
+show("");
+state.pos = advanceFrom(book, state.pos, null, body, 1, 1).pos;
+show("next");
+state.pos = backFrom(book, state.pos, null, body, 1, 1).pos;
+show("prev");
+widget.invalidate();
+console.log(`# tip: /fish opens the many-line reader; this preview is the one line only.`);

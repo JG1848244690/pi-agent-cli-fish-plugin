@@ -33,6 +33,13 @@ export interface ReaderActions {
   prevMatch(): void;
   quit(): void;
   boss(): void;
+  /**
+   * Called before the first build at a new body width so the session can
+   * re-anchor its position, exactly like `WidgetPaging.sync`. Without it,
+   * opening the reader (or resizing the terminal while it is open) would
+   * reinterpret the widget's wrapped-line index at a different wrap width.
+   */
+  sync(width: number): void;
 }
 
 export type ReaderResult = "quit" | "boss";
@@ -192,11 +199,17 @@ export class FishReaderView {
   }
 
   private build(width: number): string[] {
-    const { book, pos, fakeName } = this.state;
+    const { book, fakeName } = this.state;
     if (!book) return [];
 
     const gutterWidth = Math.max(2, GUTTER.length);
     const bodyWidth = Math.max(12, width - gutterWidth);
+    // Entering the reader changes the wrap width (66 columns in the widget,
+    // terminal width - 6 here), so the stored line index has to be re-anchored
+    // before it is used. `sync` rewrites `state.pos`, hence re-reading it below.
+    if (width >= 20 && width !== this.cachedWidth) this.actions.sync(bodyWidth);
+    const pos = this.state.pos;
+
     const page = pageAt(book, pos, bodyWidth, Math.max(4, this.state.readerLines));
 
     const out: string[] = [];

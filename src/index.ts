@@ -42,12 +42,11 @@ import {
 
 import { collectBooks, expandHome, sortShelf, type ShelfEntry } from "./library.ts";
 import { ensureManual } from "./manual.ts";
-import { advanceFrom, anchorFor, backFrom, charsAt, posFromChars, reanchor, type WidthAnchor } from "./paging.ts";
+import { advanceFrom, anchorFor, backFrom, charsAt, percentOfPage, posFromChars, reanchor, type WidthAnchor } from "./paging.ts";
 import {
   chapterAt,
   loadBook,
   nextChapterPos,
-  percentAtChars,
   prevChapterPos,
   resumePos,
   type Book,
@@ -197,7 +196,23 @@ function activeLines(): number {
   return reader ? Math.max(4, session.readerLines) : 1;
 }
 
-/** Character offset of the current page, the metric behind every percentage. */
+/**
+ * Re-express the session position at a new wrap width.
+ *
+ * A `Pos.line` is an index into the *wrapped* lines of its paragraph, so it only
+ * means one thing per width. Both surfaces call this on the first render at a
+ * new width: the widget through `WidgetPaging.sync`, the reader through
+ * `ReaderActions.sync`. Without it, switching between the 66-column widget and
+ * the reader (or resizing the terminal) re-reads the old line index at the new
+ * width and skips or repeats a few characters.
+ */
+function syncAnchorWidth(width: number): void {
+  const book = session.book;
+  if (!book || session.anchor?.width === width) return;
+  session.pos = reanchor(book, session.pos, session.anchor, width);
+  session.anchor = anchorFor(book, session.pos, width);
+}
+
 /** Offset inside the current paragraph — what resume stores (width free). */
 function currentChars(): number {
   const book = session.book;
@@ -216,12 +231,13 @@ function currentBookChars(): number {
 /**
  * Progress of the open book, 0-100. Character based, so the widget, the reader
  * meta line, the palette hits and the bookshelf all print the same number at
- * the same position, whatever the terminal width is.
+ * the same position, whatever the terminal width is. The page that reaches the
+ * end of the book reads 100% even though it stops a few characters short.
  */
 function currentPercent(): number {
   const book = session.book;
   if (!book) return 0;
-  return percentAtChars(book, currentBookChars());
+  return percentOfPage(book, session.pos, activeBodyWidth(), activeLines(), currentBookChars());
 }
 
 // ---------------------------------------------------------------- widget ----
@@ -236,13 +252,9 @@ function mountWidget(ctx: ExtensionContext): void {
       back(ctx, lines);
     },
     screenLines: () => session.readerLines,
+    // The widget hands us the terminal width; paging works in body columns.
     sync: (width) => {
-      const book = session.book;
-      if (!book) return;
-      const body = widgetBodyWidth(width);
-      if (session.anchor?.width === body) return;
-      session.pos = reanchor(book, session.pos, session.anchor, body);
-      session.anchor = anchorFor(book, session.pos, body);
+      syncAnchorWidth(widgetBodyWidth(width));
     },
   };
   ctx.ui.setWidget(
@@ -669,6 +681,10 @@ async function openReader(ctx: ExtensionContext): Promise<void> {
       reader?.close("quit");
     },
     boss: () => boss(ctx),
+    // Same contract as the widget's paging.sync: width is body columns.
+    sync: (width) => {
+      syncAnchorWidth(width);
+    },
   };
 
   try {
@@ -686,11 +702,11 @@ async function openReader(ctx: ExtensionContext): Promise<void> {
 // -------------------------------------------------------------- commands ----
 
 function statusText(): string {
-  if (!session.book) return "notes: nothing open";
+  if (!session.book) return "fish: 没有打开的书";
   const percent = currentPercent();
   const chapter = chapterAt(session.book, session.pos);
   const chapterText = chapter ? ` · ch.${chapter.number}` : "";
-  return `notes: ${percent}%${chapterText} · ${basename(session.book.path)}`;
+  return `fish: ${percent}%${chapterText} · ${basename(session.book.path)}`;
 }
 
 /** `/fish-save`: write the current position now and say where it went. */
@@ -963,29 +979,29 @@ export default function (pi: ExtensionAPI) {
   };
 
   pi.registerCommand("fish", {
-    description: "摸鱼：打开阅读模式（/fish <path> 直接打开一本书）",
+    description: "打开文档面板（/fish <path> 直接打开一份）",
     handler: mainCommand,
   });
 
   pi.registerCommand("fish-add", {
-    description: "摸鱼：添加 txt/epub 书或整个文件夹",
+    description: "添加本地 txt/epub 文件或文件夹",
     handler: addCommand,
   });
 
   pi.registerCommand("fish-read", {
-    description: "摸鱼：打开整页阅读模式",
+    description: "打开整页文档面板",
     handler: readCommand,
   });
 
   pi.registerCommand("fish-save", {
-    description: "摸鱼：立即保存当前阅读进度",
+    description: "保存当前进度",
     handler: async (_args: string, ctx: ExtensionCommandContext) => {
       saveNow(ctx);
     },
   });
 
   pi.registerCommand("fish-find", {
-    description: "摸鱼：搜索全书，悬浮层里选一处直接跳过去（/fish-find off 取消高亮）",
+    description: "搜索全文，选一处跳过去（/fish-find off 取消高亮）",
     handler: async (args: string, ctx: ExtensionCommandContext) => {
       if (wantsClearFind(args)) {
         clearFind(ctx);
@@ -996,7 +1012,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.registerCommand("fish-list", {
-    description: "摸鱼：打开书架悬浮层，选一本（点书名直接搜它的内容）",
+    description: "打开列表，选一份（点名字直接搜它的内容）",
     handler: async (_args: string, ctx: ExtensionCommandContext) => {
       await openPalette(ctx, "shelf");
     },

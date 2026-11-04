@@ -102,11 +102,16 @@ export class FishPaletteView implements Component {
   render(width: number): string[] {
     const inner = Math.max(12, width - 2);
     const rows: string[] = [this.rule(width), this.row(this.title(), inner), ` ${this.input.render(inner)[0]}`, ""];
-    const count = this.state.mode === "shelf" ? this.books.length : this.hits.length;
+    const count = this.listLength();
+    // The shelf can hold hundreds of books but the overlay only draws five rows,
+    // so it shows a window that follows the selection instead of clamping to the
+    // first five.
+    const start = this.state.mode === "shelf" ? this.windowStart() : 0;
 
     for (let slot = 0; slot < PICK_COUNT; slot++) {
+      const index = start + slot;
       let text = "";
-      if (slot < count) text = this.state.mode === "shelf" ? this.bookRow(slot, inner) : this.hitRow(slot);
+      if (index < count) text = this.state.mode === "shelf" ? this.bookRow(index, inner) : this.hitRow(index);
       else if (slot === 0) text = this.empty();
       rows.push(this.row(text, inner));
     }
@@ -160,9 +165,10 @@ export class FishPaletteView implements Component {
 
     if (event.type !== "click") return undefined;
     const slot = event.y - RESULTS_TOP;
-    const count = this.state.mode === "shelf" ? this.books.length : this.hits.length;
-    if (slot >= 0 && slot < count) {
-      this.selected = slot;
+    const start = this.state.mode === "shelf" ? this.windowStart() : 0;
+    const index = start + slot;
+    if (slot >= 0 && slot < PICK_COUNT && index < this.listLength()) {
+      this.selected = index;
       this.choose();
     }
     return { handled: true };
@@ -180,7 +186,7 @@ export class FishPaletteView implements Component {
       this.total = this.books.length;
       // Opening on the book you are reading is the useful default.
       const reading = this.books.findIndex((entry) => entry.reading);
-      this.selected = reading >= 0 && !query ? Math.min(reading, PICK_COUNT - 1) : 0;
+      this.selected = reading >= 0 && !query ? reading : 0;
     } else if (this.state.book) {
       const window = windowMatches(this.state.book, query, this.state.from, PICK_COUNT);
       this.hits = window.hits;
@@ -192,12 +198,21 @@ export class FishPaletteView implements Component {
     this.host.requestRender();
   }
 
-  private visibleCount(): number {
-    return Math.min(PICK_COUNT, this.state.mode === "shelf" ? this.books.length : this.hits.length);
+  /** Rows the current mode can choose from (the shelf scrolls, the hits do not). */
+  private listLength(): number {
+    return this.state.mode === "shelf" ? this.books.length : this.hits.length;
+  }
+
+  /** First shelf row drawn, so the selection is always inside the 5-row window. */
+  private windowStart(): number {
+    const count = this.books.length;
+    if (count <= PICK_COUNT) return 0;
+    const half = Math.floor(PICK_COUNT / 2);
+    return Math.max(0, Math.min(this.selected - half, count - PICK_COUNT));
   }
 
   private move(direction: 1 | -1): void {
-    const count = this.visibleCount();
+    const count = this.listLength();
     if (!count) return;
     this.selected = ((this.selected + direction) % count + count) % count;
     this.host.requestRender();
