@@ -1,8 +1,8 @@
 /**
- * Always-on widget. It is *always* exactly one dim line — no header, no second
- * row, no multi-line mode — with the reading percentage tucked against the
- * right edge of that same line. Multi-line reading lives in reader-view.ts and
- * is only opened by a command.
+ * Always-on widget. It is a dim block of 1–10 wrapped lines (default 1), with
+ * the reading percentage tucked against the right edge of the first line. The
+ * block reads like the tail of a tool output, not like a reader; multi-line
+ * reading lives in reader-view.ts and is only opened by a command.
  */
 
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
@@ -24,7 +24,7 @@ export interface WidgetPaging {
   /** Move forward/back by `lines` wrapped lines. */
   advance(lines: number): void;
   back(lines: number): void;
-  /** Wrapped lines per focused-reader screen (double-click / alt+wheel). */
+  /** Wrapped lines in one mini page (double-click / alt+wheel). */
   screenLines(): number;
   /**
    * Called before building at a new render width so the session can re-anchor
@@ -39,6 +39,8 @@ export interface WidgetState {
   book: Book | null;
   pos: Pos;
   fakeName: string;
+  /** Wrapped lines shown at once by the mini widget (1–10, default 1). */
+  miniLines?: number;
   /**
    * The unified, character based percentage of the whole book. Supplied by the
    * session so the widget, the reader meta line, the palette and the bookshelf
@@ -48,6 +50,7 @@ export interface WidgetState {
 }
 
 const GUTTER = "   ⎿  ";
+const CONT = "      ";
 const MAX_WIDTH = 72;
 
 /** Right-aligned "100%" — fixed so the text start never shifts while reading. */
@@ -192,24 +195,29 @@ export class FishWidget {
     if (width >= 20 && width !== this.cachedWidth) this.paging?.sync?.(width);
 
     const bodyWidth = widgetBodyWidth(width);
-    const page = pageAt(book, this.state.pos, bodyWidth, 1);
-    const line = page.lines[0];
-    if (!line) return [];
+    const lines = Math.max(1, Math.min(10, Math.floor(this.state.miniLines ?? 1)));
+    const page = pageAt(book, this.state.pos, bodyWidth, lines);
+    if (!page.lines.length) return [];
 
-    // A lone dim line under the transcript: reads as the tail of some tool
-    // output, not as a reader.
-    const body = `${GUTTER}${line.text}`;
-    if (!showsProgress(width)) return [this.theme.fg("dim", body)];
+    // Dim lines under the transcript, like the tail of a tool output. The first
+    // line carries the percentage; the rest are continuations so the block still
+    // reads as one wrapped result.
+    const out = page.lines.map((line, index) =>
+      this.theme.fg("dim", `${index === 0 ? GUTTER : CONT}${line.text}`),
+    );
+    if (!showsProgress(width)) return out;
 
     // Percentage measured at the width the line was wrapped for, so paging a
     // long paragraph keeps growing smoothly instead of stepping per paragraph.
     // The final page reads 100% even though it stops mid-paragraph.
     const percent =
       this.state.percent?.() ??
-      (atBookEnd(book, this.state.pos, bodyWidth, 1) ? 100 : percentAt(book, this.state.pos, bodyWidth));
+      (atBookEnd(book, this.state.pos, bodyWidth, lines) ? 100 : percentAt(book, this.state.pos, bodyWidth));
     const label = `${percent}%`.padStart(PROGRESS_SLOT);
-    const pad = Math.max(PROGRESS_GAP, baseBodyWidth(width) - textWidth(line.text) - PROGRESS_SLOT);
-    return [this.theme.fg("dim", body) + " ".repeat(pad) + this.theme.fg("muted", label)];
+    const pad = Math.max(PROGRESS_GAP, baseBodyWidth(width) - textWidth(page.lines[0].text) - PROGRESS_SLOT);
+    out[0] =
+      this.theme.fg("dim", `${GUTTER}${page.lines[0].text}`) + " ".repeat(pad) + this.theme.fg("muted", label);
+    return out;
   }
 
   dispose(): void {

@@ -9,6 +9,7 @@ OpenCode TUI 版的「单行摸鱼看书」。目前在 `feat/opencode-fish` 分
 - `alt+j` / `alt+k` 或 `/fish-next` / `/fish-prev` 一行一行翻；
 - `/fish-find <文本>` 全书搜索并跳到离当前位置最近的一处；`/fish-find off` 取消；
 - `alt+n` / `/fish-find-next` / `/fish-find-prev` 上下一处命中；
+- `/fish-mini-lines <1-10>` 控制 composer 上方显示几行（默认 1；和 Pi 共用配置，`alt+j/k` 仍然一次一行）；
 - `/fish-save` 手动保存；
 - `/fish-close` 合上；`alt+m` / `alt+h` 显示/隐藏（或 `/fish-hide`、`/fish-show`）；
 - 进度和 Pi 版**共用** `~/.pi/agent/fish/state.json`（或 `PI_CODING_AGENT_DIR` 指向的目录）：在 Pi 里读到 42%，切到 OpenCode `/fish` 打开同一本，就接在 42% 那一行；
@@ -40,9 +41,12 @@ npm install
 | `/fish <path>` | 打开书 |
 | `alt+j` / `/fish-next` | 下一行 |
 | `alt+k` / `/fish-prev` | 上一行 |
+| `alt+shift+j` / `/fish-page-next` | 下一 mini 页（= 显示行数） |
+| `alt+shift+k` / `/fish-page-prev` | 上一 mini 页 |
 | `/fish-find <文本>` | 全书搜索并跳到最近一处；`/fish-find off` 取消 |
 | `alt+n` / `/fish-find-next` | 下一处命中 |
 | `/fish-find-prev` | 上一处命中 |
+| `/fish-mini-lines <1-10>` | composer 上方显示几行（默认 1） |
 | `/fish-save` | 立即保存 |
 | `/fish-close` | 合上 |
 | `alt+m` / `alt+h` | 显示 / 隐藏 |

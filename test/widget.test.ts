@@ -46,8 +46,17 @@ test("stays one line and hides everything except the text and the percentage", (
   }
 });
 
-test("advances the start position between renders", () => {
-  const { state, view } = widget();
+test("miniLines renders a block and keeps the percentage on the first line", () => {
+  const state = { book: makeBook(), pos: { para: 1, line: 0 }, fakeName: "session.ts", miniLines: 3 };
+  const view = new FishWidget(state, theme, host);
+  const lines = view.render(80);
+  assert.equal(lines.length, 3);
+  assert.match(lines[0], /\d{1,3}%$/, "percentage stays on the first line");
+  assert.ok(!lines[1].includes("%"), "continuations have no percentage");
+  assert.ok(lines[1].startsWith("      "), "continuations use the same gutter width");
+});
+
+test("advances the start position between renders", () => {  const { state, view } = widget();
 
   state.pos = { para: 1, line: 0 };
   view.invalidate();

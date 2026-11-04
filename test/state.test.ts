@@ -36,7 +36,7 @@ test("migration never overwrites an existing fish folder", () => {
   const agentDir = tempAgent();
   mkdirSync(join(agentDir, "moyu"), { recursive: true });
   writeFileSync(join(agentDir, "moyu", "state.json"), JSON.stringify({ library: ["/old.txt"], books: {}, config: {} }));
-  saveState(agentDir, { library: ["/new.txt"], books: {}, config: { readerLines: 15, placement: "aboveEditor", resumeOnStart: true } });
+  saveState(agentDir, { library: ["/new.txt"], books: {}, config: { readerLines: 15, miniLines: 1, placement: "aboveEditor", resumeOnStart: true } });
 
   migrateLegacyDir(agentDir);
 
@@ -56,10 +56,11 @@ test("round-trips progress and config", () => {
     last: "/b/a.epub",
     library: ["/b/a.epub"],
     books: { "/b/a.epub": { para: 3, chars: 9, percent: 12, chapter: 2, updatedAt: 7 } },
-    config: { readerLines: 20, placement: "belowEditor", resumeOnStart: false, manualSeeded: true },
+    config: { readerLines: 20, miniLines: 3, placement: "belowEditor", resumeOnStart: false, manualSeeded: true },
   });
   const store = loadState(agentDir);
   assert.equal(store.config.readerLines, 20);
+  assert.equal(store.config.miniLines, 3);
   assert.equal(store.config.placement, "belowEditor");
   assert.equal(store.config.manualSeeded, true);
   assert.equal(store.books["/b/a.epub"]?.percent, 12);
@@ -68,7 +69,7 @@ test("round-trips progress and config", () => {
 
 test("a stale instance does not roll back another book's newer progress", () => {
   const agentDir = tempAgent();
-  const config = { readerLines: 15, placement: "aboveEditor" as const, resumeOnStart: true };
+  const config = { readerLines: 15, miniLines: 1, placement: "aboveEditor" as const, resumeOnStart: true };
 
   // Both books at para 1. Then another instance reads b far ahead.
   saveState(agentDir, {
@@ -99,7 +100,7 @@ test("a stale instance does not roll back another book's newer progress", () => 
 
 test("library additions from two instances are unioned", () => {
   const agentDir = tempAgent();
-  const config = { readerLines: 15, placement: "aboveEditor" as const, resumeOnStart: true };
+  const config = { readerLines: 15, miniLines: 1, placement: "aboveEditor" as const, resumeOnStart: true };
   saveState(agentDir, { library: ["/b/a.txt"], books: {}, config });
   saveState(agentDir, { library: ["/b/c.txt"], books: {}, config });
   assert.deepEqual(loadState(agentDir).library, ["/b/a.txt", "/b/c.txt"]);
@@ -131,7 +132,7 @@ test("a save clears its lock and leaves no temp file", () => {
   saveState(agentDir, {
     library: [],
     books: {},
-    config: { readerLines: 15, placement: "aboveEditor", resumeOnStart: true },
+    config: { readerLines: 15, miniLines: 1, placement: "aboveEditor", resumeOnStart: true },
   });
   assert.equal(existsSync(`${statePath(agentDir)}.lock`), false);
   assert.equal(existsSync(`${statePath(agentDir)}.${process.pid}.tmp`), false);
@@ -141,7 +142,7 @@ test("watchState reports another process's save and stops on cleanup", async () 
   const agentDir = tempAgent();
   const seen: number[] = [];
   const stop = watchState(agentDir, (state) => seen.push(state.books["/b/a.txt"]?.para ?? -1));
-  const config = { readerLines: 15, placement: "aboveEditor" as const, resumeOnStart: true };
+  const config = { readerLines: 15, miniLines: 1, placement: "aboveEditor" as const, resumeOnStart: true };
 
   const eventually = async (predicate: () => boolean) => {
     const deadline = Date.now() + 2000;

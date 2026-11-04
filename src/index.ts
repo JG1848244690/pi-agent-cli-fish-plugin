@@ -74,6 +74,8 @@ interface ReaderSession extends ReaderViewState {
   autoTimer: ReturnType<typeof setInterval> | null;
   anchor: WidthAnchor | null;
   search: SearchState | null;
+  /** Wrapped lines shown by the mini widget (shared config). */
+  miniLines: number;
 }
 
 function emptySession(): ReaderSession {
@@ -82,6 +84,7 @@ function emptySession(): ReaderSession {
     pos: { para: 0, line: 0 },
     fakeName: FAKE_NAMES[0],
     readerLines: 15,
+    miniLines: 1,
     autoSeconds: 0,
     hidden: false,
     widget: null,
@@ -107,7 +110,7 @@ function fakeNameFor(path: string): string {
 }
 
 function persist(): void {
-  store.config = { ...store.config, readerLines: session.readerLines };
+  store.config = { ...store.config, readerLines: session.readerLines, miniLines: session.miniLines };
   let updatedAt = 0;
   if (session.book) {
     const book = session.book;
@@ -143,27 +146,47 @@ function adoptExternalState(disk: FishState): void {
     if (!store.library.includes(path)) store.library.push(path);
   }
 
+  const refreshViews = (): void => {
+    if (session.hidden) return;
+    reader?.refresh();
+    session.widget?.refresh();
+  };
+
+  let configChanged = false;
+  if (disk.config.miniLines !== session.miniLines) {
+    session.miniLines = disk.config.miniLines;
+    store.config = { ...store.config, miniLines: session.miniLines };
+    configChanged = true;
+  }
+
   const book = session.book;
-  if (!book) return;
+  if (!book) {
+    if (configChanged) refreshViews();
+    return;
+  }
   const entry = disk.books[book.path];
-  if (!entry) return;
+  if (!entry) {
+    if (configChanged) refreshViews();
+    return;
+  }
 
   const width = activeBodyWidth();
   const localChars = charsAt(book, session.pos, session.anchor, width);
   if (entry.para === session.pos.para && (entry.chars ?? 0) === localChars) {
     lastSavedAt = Math.max(lastSavedAt, entry.updatedAt);
+    if (configChanged) refreshViews();
     return;
   }
-  if (entry.updatedAt < lastSavedAt) return;
+  if (entry.updatedAt < lastSavedAt) {
+    if (configChanged) refreshViews();
+    return;
+  }
 
   const pos = posFromChars(book, Math.min(entry.para, book.paragraphs.length - 1), entry.chars ?? 0, width);
   session.pos = pos;
   session.anchor = anchorFor(book, pos, width);
   lastSavedAt = entry.updatedAt;
-  if (!session.hidden) {
-    reader?.refresh();
-    session.widget?.refresh();
-  }
+  refreshViews();
 }
 
 /** Pull book progress and library from disk without touching session config. */
@@ -178,6 +201,10 @@ function refreshStore(): void {
   }
   if (!store.last && disk.last) store.last = disk.last;
   if (disk.config.manualSeeded) store.config = { ...store.config, manualSeeded: true };
+  if (disk.config.miniLines !== session.miniLines) {
+    session.miniLines = disk.config.miniLines;
+    store.config = { ...store.config, miniLines: session.miniLines };
+  }
 }
 
 function currentWidth(): number {
@@ -190,10 +217,16 @@ function activeBodyWidth(): number {
   return reader ? Math.max(12, width - 6) : widgetBodyWidth(width);
 }
 
-/** Wrapped lines per screen on the currently visible surface. */
+/** Wrapped lines per paging step on the visible surface. */
 function activeLines(): number {
-  // The widget is always a single line; only the focused reader pages by screen.
+  // The mini widget pages one wrapped line at a time; only the focused reader
+  // pages by screen. The widget's display height is separate (`displayLines`).
   return reader ? Math.max(4, session.readerLines) : 1;
+}
+
+/** Lines the surface actually shows, for the end-of-book 100% rule. */
+function displayLines(): number {
+  return reader ? Math.max(4, session.readerLines) : Math.max(1, session.miniLines);
 }
 
 /**
@@ -237,7 +270,7 @@ function currentBookChars(): number {
 function currentPercent(): number {
   const book = session.book;
   if (!book) return 0;
-  return percentOfPage(book, session.pos, activeBodyWidth(), activeLines(), currentBookChars());
+  return percentOfPage(book, session.pos, activeBodyWidth(), displayLines(), currentBookChars());
 }
 
 // ---------------------------------------------------------------- widget ----
@@ -251,7 +284,7 @@ function mountWidget(ctx: ExtensionContext): void {
     back: (lines) => {
       back(ctx, lines);
     },
-    screenLines: () => session.readerLines,
+    screenLines: () => Math.max(1, session.miniLines),
     // The widget hands us the terminal width; paging works in body columns.
     sync: (width) => {
       syncAnchorWidth(widgetBodyWidth(width));
@@ -567,6 +600,7 @@ function openBook(ctx: ExtensionContext, input: string): boolean {
   reader?.close("boss");
   session.book = book;
   session.readerLines = store.config.readerLines;
+  session.miniLines = store.config.miniLines;
   // Resume from the stored character offset when we have one: it is stable
   // across terminal widths, unlike the wrapped line index.
   const saved = store.books[file];
@@ -709,6 +743,19 @@ function statusText(): string {
   return `fish: ${percent}%${chapterText} · ${basename(session.book.path)}`;
 }
 
+/** `/fish-mini-lines`: how many wrapped lines the always-on widget shows. */
+function setMiniLines(ctx: ExtensionContext, raw: string | undefined): boolean {
+  const lines = Number.parseInt(raw ?? "", 10);
+  if (!Number.isFinite(lines) || lines < 1 || lines > 10) {
+    if (ctx.hasUI) ctx.ui.notify("usage: /fish mini-lines <1-10>", "warning");
+    return false;
+  }
+  session.miniLines = lines;
+  touch(ctx);
+  if (ctx.hasUI) ctx.ui.notify(`fish: mini ${lines} 行`, "info");
+  return true;
+}
+
 /** `/fish-save`: write the current position now and say where it went. */
 function saveNow(ctx: ExtensionContext): void {
   if (!session.book) {
@@ -750,6 +797,7 @@ export default function (pi: ExtensionAPI) {
     stopAuto();
     session = emptySession();
     session.readerLines = store.config.readerLines;
+    session.miniLines = store.config.miniLines;
 
     if (ctx.mode !== "tui") return;
     ctx.ui.setWidget(WIDGET_ID, undefined);
@@ -929,8 +977,14 @@ export default function (pi: ExtensionAPI) {
         showWidget(ctx);
         return;
 
+      case "mini-lines":
+        setMiniLines(ctx, rest[0]);
+        return;
+
       case "lines":
-        if (ctx.hasUI) ctx.ui.notify("the widget is always 1 line — use /fish reader-lines <n>", "info");
+        // Old alias: the widget used to be hard-coded to one line.
+        if (rest[0]) setMiniLines(ctx, rest[0]);
+        else if (ctx.hasUI) ctx.ui.notify("usage: /fish mini-lines <1-10>", "warning");
         return;
 
       case "reader-lines": {
@@ -991,6 +1045,13 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("fish-read", {
     description: "打开整页文档面板",
     handler: readCommand,
+  });
+
+  pi.registerCommand("fish-mini-lines", {
+    description: "设置常驻行显示的行数（1-10）",
+    handler: async (args: string, ctx: ExtensionCommandContext) => {
+      setMiniLines(ctx, args.trim());
+    },
   });
 
   pi.registerCommand("fish-save", {

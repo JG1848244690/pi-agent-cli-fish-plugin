@@ -22,9 +22,10 @@ import { chapterAt, loadBook, pageAt, textWidth, type Book, type Pos } from "../
 import { findMatches, indexFrom, MATCH_LIMIT, normalizeQuery, type Match } from "../../../src/search.ts";
 import { loadState, saveState, watchState, type FishState } from "../../../src/state.ts";
 
-/** The single-line widget wraps at 66 columns, like the Pi version. */
+/** Each mini line wraps at 66 columns, like the Pi version. */
 const BODY_WIDTH = 66;
 const GUTTER = "   ⎿  ";
+const CONT = "      ";
 const PROGRESS_SLOT = 6;
 const GAP = 2;
 
@@ -47,7 +48,7 @@ export default Plugin.define({
     // Kept in memory so the slot re-renders on every page turn; the durable
     // progress itself lives in Pi's state file.
     const [view, updateView] = context.storage.memory("fish.view", {
-      initial: { para: 0, chars: 0, hidden: false },
+      initial: { para: 0, chars: 0, hidden: false, miniLines: piState.config.miniLines },
     });
 
     // Loaded book content. Progress itself lives in `view` / Pi's state file.
@@ -199,6 +200,7 @@ export default Plugin.define({
         draft.para = para;
         draft.chars = chars;
         draft.hidden = false;
+        draft.miniLines = piState.config.miniLines;
       });
       mount();
       persist();
@@ -234,6 +236,26 @@ export default Plugin.define({
       const pos = currentPos();
       persist();
       toast(`fish: 已保存 ${pos ? percentOf(pos) : 0}% · ${basename(book.path)}`, "success");
+    };
+
+    /** Move by one mini page: however many lines the widget currently shows. */
+    const stepPage = (direction: 1 | -1): void => {
+      const pos = currentPos();
+      if (!book || !pos) {
+        toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
+        return;
+      }
+      const lines = Math.max(1, Math.min(10, view.miniLines));
+      if (direction > 0) {
+        const next = advanceFrom(book, pos, null, BODY_WIDTH, 1, lines);
+        if (!next.moved) {
+          toast("fish: 已经读到结尾了", "info");
+          return;
+        }
+        setPos(next.pos);
+      } else {
+        setPos(backFrom(book, pos, null, BODY_WIDTH, 1, lines).pos);
+      }
     };
 
     const close = (): void => {
@@ -273,15 +295,24 @@ export default Plugin.define({
         render: () => {
           if (!book || view.hidden) return null;
           const pos = currentPos();
-          const line = pos ? pageAt(book, pos, BODY_WIDTH, 1).lines[0] : undefined;
-          if (!pos || !line) return null;
+          const count = Math.max(1, Math.min(10, view.miniLines));
+          const page = pos ? pageAt(book, pos, BODY_WIDTH, count) : undefined;
+          const first = page?.lines[0];
+          if (!pos || !first) return null;
           const percent = percentOf(pos);
-          const body = `${GUTTER}${line.text}`;
           // `line.text.length` counts UTF-16 units, but the terminal pads by
           // display columns: a Chinese character is two. Measuring in columns is
-          // what keeps the percentage at the right edge of one 66-column line.
-          const pad = Math.max(GAP, BODY_WIDTH + GUTTER.length - textWidth(line.text) - PROGRESS_SLOT);
-          return <text fg={context.theme.text.muted}>{`${body}${" ".repeat(pad)}${`${percent}%`.padStart(PROGRESS_SLOT)}`}</text>;
+          // what keeps the percentage at the right edge of each 66-column line.
+          const pad = Math.max(GAP, BODY_WIDTH + GUTTER.length - textWidth(first.text) - PROGRESS_SLOT);
+          const firstLine = `${GUTTER}${first.text}${" ".repeat(pad)}${`${percent}%`.padStart(PROGRESS_SLOT)}`;
+          if (page.lines.length === 1) return <text fg={context.theme.text.muted}>{firstLine}</text>;
+          return (
+            <box flexDirection="column">
+              {page.lines.map((line, index) => (
+                <text fg={context.theme.text.muted}>{index === 0 ? firstLine : `${CONT}${line.text}`}</text>
+              ))}
+            </box>
+          );
         },
       });
     };
@@ -300,6 +331,11 @@ export default Plugin.define({
     // Adopting a position never writes back, so the two processes do not echo.
     const stopWatching = watchState(agentDir, (disk) => {
       piState = disk;
+      if (disk.config.miniLines !== view.miniLines) {
+        updateView((draft) => {
+          draft.miniLines = disk.config.miniLines;
+        });
+      }
       const current = book;
       if (!current) return;
       const entry = disk.books[current.path];
@@ -336,6 +372,20 @@ export default Plugin.define({
           run: () => step(-1, true),
         },
         {
+          id: "fish.page.next",
+          title: "Fish: next mini page",
+          bind: "alt+shift+j",
+          slash: { name: "fish-page-next" },
+          run: () => stepPage(1),
+        },
+        {
+          id: "fish.page.prev",
+          title: "Fish: previous mini page",
+          bind: "alt+shift+k",
+          slash: { name: "fish-page-prev" },
+          run: () => stepPage(-1),
+        },
+        {
           id: "fish.toggle",
           title: "Fish: show/hide",
           bind: "alt+m",
@@ -359,6 +409,24 @@ export default Plugin.define({
           title: "Fish: show the line",
           slash: { name: "fish-show" },
           run: () => show(),
+        },
+        {
+          id: "fish.mini.lines",
+          title: "Fish: set mini lines",
+          slash: { name: "fish-mini-lines", arguments: true },
+          run: (input) => {
+            const lines = Number.parseInt((input ?? "").trim(), 10);
+            if (!Number.isFinite(lines) || lines < 1 || lines > 10) {
+              toast("fish: 用法 /fish-mini-lines <1-10>", "warning");
+              return;
+            }
+            piState.config.miniLines = lines;
+            saveState(agentDir, piState);
+            updateView((draft) => {
+              draft.miniLines = lines;
+            });
+            toast(`fish: mini ${lines} 行`, "success");
+          },
         },
         {
           id: "fish.open",
@@ -412,7 +480,7 @@ export default Plugin.define({
           run: () => close(),
         },
       ],
-      bindings: ["fish.next", "fish.prev", "fish.toggle", "fish.toggle.h", "fish.find.next"],
+      bindings: ["fish.next", "fish.prev", "fish.page.next", "fish.page.prev", "fish.toggle", "fish.toggle.h", "fish.find.next"],
     }));
 
     return () => {

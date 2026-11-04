@@ -37,6 +37,8 @@ export interface BookState {
 export interface FishConfig {
   /** Body lines shown by the focused reader. */
   readerLines: number;
+  /** Wrapped lines shown by the always-on mini widget. */
+  miniLines: number;
   placement: "aboveEditor" | "belowEditor";
   /** Restore the last book into the widget when Pi starts. */
   resumeOnStart: boolean;
@@ -53,6 +55,7 @@ export interface FishState {
 
 export const DEFAULT_CONFIG: FishConfig = {
   readerLines: 15,
+  miniLines: 1,
   placement: "aboveEditor",
   resumeOnStart: true,
 };
@@ -97,7 +100,7 @@ export function loadState(agentDir: string): FishState {
  * Config keys that `saveState` three-way merges. A value this process did not
  * change never overwrites one another running Pi changed.
  */
-const CONFIG_KEYS = ["readerLines", "placement", "resumeOnStart", "manualSeeded"] as const;
+const CONFIG_KEYS = ["readerLines", "miniLines", "placement", "resumeOnStart", "manualSeeded"] as const;
 
 /** What this process last read (or wrote) for a config, per agent dir. */
 const configBaseline = new Map<string, FishConfig>();
@@ -140,6 +143,10 @@ function parseState(agentDir: string): FishState | null {
       typeof rawConfig.readerLines === "number"
         ? Math.min(40, Math.max(4, Math.floor(rawConfig.readerLines)))
         : DEFAULT_CONFIG.readerLines;
+    const miniLines =
+      typeof rawConfig.miniLines === "number"
+        ? Math.min(10, Math.max(1, Math.floor(rawConfig.miniLines)))
+        : DEFAULT_CONFIG.miniLines;
 
     return {
       last: typeof raw.last === "string" ? raw.last : undefined,
@@ -147,6 +154,7 @@ function parseState(agentDir: string): FishState | null {
       books,
       config: {
         readerLines,
+        miniLines,
         placement: rawConfig.placement === "belowEditor" ? "belowEditor" : "aboveEditor",
         resumeOnStart: rawConfig.resumeOnStart !== false,
         manualSeeded: rawConfig.manualSeeded === true,

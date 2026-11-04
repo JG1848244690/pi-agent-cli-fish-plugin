@@ -97,7 +97,7 @@ Pi 版有两种形态：
 
 | 形态 | 出现方式 | 显示 |
 |---|---|---|
-| 常驻行 | 打开一本书之后一直在，`alt+m` / `alt+h` 隐藏 | **永远只有 1 行**，无标题、无边框，行尾一个总进度百分比 |
+| 常驻行 | 打开一本书之后一直在，`alt+m` / `alt+h` 隐藏 | 默认 1 行，可设 1–10 行；无标题、无边框，行尾一个总进度百分比 |
 | 阅读模式 | `/fish` 或 `/fish-read` | 多行（默认 15 行），键盘直接翻页 |
 
 ### 常驻行
@@ -105,6 +105,7 @@ Pi 版有两种形态：
 - 正文最长 66 列，整行 78 列；终端太窄时进度百分比自动让位；
 - 鼠标：左键 = 下一行；双击 = 下一屏；右键 / 中键 / `shift`+左键 = 上一行（双击 = 上一屏）；滚轮 = 一行一格；`alt`+滚轮 = 一屏；
 - 键盘：`alt+j` 下一行，`alt+k` 上一行（不要用 `ctrl+shift+字母`，终端会把它当成回车/删行）；
+- 行数：`/fish mini-lines 3` 让常驻行显示 3 行（1–10，默认 1）。注意 **`alt+j` / 单击 / 滚轮仍然一次一行**；双击或 `alt`+滚轮才按一个 mini 页（N 行）翻；
 - `/fish hide` / `/fish show` 隐藏/恢复；
 - `/fish auto 8` 每 8 秒自动下一行；`/fish auto off` 停；
 - 百分比按**全书字符**算，和终端宽度无关：常驻行、阅读模式、书架、搜索结果、`/fish status` 都是同一个数；**显示到最后一页时固定 100%**（哪怕那一页只占了全书最后几百个字）。
@@ -173,6 +174,7 @@ Pi 版有两种形态：
 /fish auto 8                自动翻页；/fish auto off 关闭
 /fish hide / show           老板键
 /fish reader-lines 12       阅读模式行数
+/fish mini-lines 3          常驻行显示 3 行（1-10，默认 1；也可 /fish-mini-lines 3）
 /fish resume off            关掉「启动自动恢复上次阅读」
 /fish status                当前进度、章节、文件名
 /fish close                 合上书并移除常驻行
@@ -192,16 +194,19 @@ Pi 版有两种形态：
 
 ## OpenCode 用法
 
-OpenCode 版目前有常驻一行和全文搜索，显示在 composer 上方。
+OpenCode 版目前有常驻行（1–10 行可调）和全文搜索，显示在 composer 上方。
 
 | 命令 / 键 | 作用 |
 |---|---|
 | `/fish <path>` | 打开书；不带参数恢复上次的书 |
 | `alt+j` / `/fish-next` | 下一行 |
 | `alt+k` / `/fish-prev` | 上一行 |
+| `alt+shift+j` / `/fish-page-next` | 下一 mini 页（= 显示行数） |
+| `alt+shift+k` / `/fish-page-prev` | 上一 mini 页 |
 | `/fish-find <文本>` | 全书搜索并跳到最近一处；`/fish-find off` 取消 |
 | `alt+n` / `/fish-find-next` | 下一处命中 |
 | `/fish-find-prev` | 上一处命中 |
+| `/fish-mini-lines <1-10>` | 显示几行（默认 1，和 Pi 共用配置） |
 | `/fish-save` | 立即保存 |
 | `/fish-close` | 合上（进度保留） |
 | `alt+m` / `alt+h` | 显示 / 隐藏 |
