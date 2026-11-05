@@ -103,9 +103,9 @@ Pi 版有两种形态：
 ### 常驻行
 
 - 正文最长 66 列，整行 78 列；终端太窄时进度百分比自动让位；
-- 鼠标：左键 = 下一行；双击 = 下一屏；右键 / 中键 / `shift`+左键 = 上一行（双击 = 上一屏）；滚轮 = 一行一格；`alt`+滚轮 = 一屏；
-- 键盘：`alt+j` 下一行，`alt+k` 上一行（不要用 `ctrl+shift+字母`，终端会把它当成回车/删行）；
-- 行数：`/fish mini-lines 3` 让常驻行显示 3 行（1–10，默认 1）。注意 **`alt+j` / 单击 / 滚轮仍然一次一行**；双击或 `alt`+滚轮才按一个 mini 页（N 行）翻；
+- 鼠标：左键 = 下一行；双击 = 下一 mini 页；右键 / 中键 / `shift`+左键 = 上一行（双击 = 上一 mini 页）；滚轮 = 一行一格；`alt`+滚轮 = 一 mini 页；
+- 键盘：`alt+j` 下一 mini 页（= 当前显示的行数，默认 1 行），`alt+k` 上一 mini 页（不要用 `ctrl+shift+字母`，终端会把它当成回车/删行）；
+- 行数：`/fish mini-lines 3` 让常驻行显示 3 行（1–10，默认 1）。`alt+j` / `alt+k` 一次翻完这一屏；单击和滚轮仍然是细调一行；
 - `/fish hide` / `/fish show` 隐藏/恢复；
 - `/fish auto 8` 每 8 秒自动下一行；`/fish auto off` 停；
 - 百分比按**全书字符**算，和终端宽度无关：常驻行、阅读模式、书架、搜索结果、`/fish status` 都是同一个数；**显示到最后一页时固定 100%**（哪怕那一页只占了全书最后几百个字）。
@@ -169,7 +169,7 @@ Pi 版有两种形态：
 /fish-save                  立即保存当前阅读进度
 /fish-find [关键词|off]      搜索悬浮窗；off 去掉高亮
 /fish-list                  打开书架
-/fish next [n] / prev [n]   常驻行前进/后退 n 行
+/fish next [n] / prev [n]   常驻行前进/后退 n 行（命令按行；alt+j/k 按显示页）
 /fish chapter / back-chapter
 /fish auto 8                自动翻页；/fish auto off 关闭
 /fish hide / show           老板键
@@ -185,10 +185,10 @@ Pi 版有两种形态：
 | 键 | 作用 |
 |---|---|
 | `alt+m` / `alt+h` | 显示 / 隐藏常驻行 |
-| `alt+j` / `alt+k` | 下一行 / 上一行 |
+| `alt+j` / `alt+k` | 下一 mini 页 / 上一 mini 页（= 当前显示行数） |
 | `alt+n` | 下一处搜索命中（没搜索时打开搜索窗） |
 
-> 这三个 `alt+` 键只在**聊天输入框有焦点**时生效；进了阅读模式键盘归面板，用面板自己的键（`n` / `N` 也是前后找命中）。
+> 这些 `alt+` 键只在**聊天输入框有焦点**时生效；进了阅读模式键盘归面板，用面板自己的键（`n` / `N` 也是前后找命中）。
 
 > 用 `alt+字母` 而不是 `ctrl+shift+字母`：终端没有 Kitty 键盘协议时，`ctrl+shift+j` 会被当成 `ctrl+j`（换行）、`ctrl+shift+k` 当成 `ctrl+k`（删到行尾），把输入框弄坏。
 
@@ -199,10 +199,8 @@ OpenCode 版目前有常驻行（1–10 行可调）和全文搜索，显示在 
 | 命令 / 键 | 作用 |
 |---|---|
 | `/fish <path>` | 打开书；不带参数恢复上次的书 |
-| `alt+j` / `/fish-next` | 下一行 |
-| `alt+k` / `/fish-prev` | 上一行 |
-| `alt+shift+j` / `/fish-page-next` | 下一 mini 页（= 显示行数） |
-| `alt+shift+k` / `/fish-page-prev` | 上一 mini 页 |
+| `alt+j` / `/fish-next` | 下一 mini 页（= 显示行数） |
+| `alt+k` / `/fish-prev` | 上一 mini 页 |
 | `/fish-find <文本>` | 全书搜索并跳到最近一处；`/fish-find off` 取消 |
 | `alt+n` / `/fish-find-next` | 下一处命中 |
 | `/fish-find-prev` | 上一处命中 |

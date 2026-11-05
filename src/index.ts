@@ -838,16 +838,19 @@ export default function (pi: ExtensionAPI) {
   // protocol send ctrl+shift+j as ctrl+j (newline) and ctrl+shift+k as ctrl+k
   // (delete-to-line-end), which corrupts whatever is typed in the editor.
   pi.registerShortcut("alt+j", {
-    description: "Notes: next line",
+    description: "Notes: next page",
     handler: (ctx) => {
-      advance(ctx, 1);
+      // The reader owns the keyboard; alt+j is the mini widget's page turn.
+      if (reader) return;
+      advance(ctx, Math.max(1, session.miniLines));
     },
   });
 
   pi.registerShortcut("alt+k", {
-    description: "Notes: previous line",
+    description: "Notes: previous page",
     handler: (ctx) => {
-      back(ctx, 1);
+      if (reader) return;
+      back(ctx, Math.max(1, session.miniLines));
     },
   });
 

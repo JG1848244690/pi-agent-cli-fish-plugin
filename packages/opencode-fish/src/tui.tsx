@@ -216,35 +216,9 @@ export default Plugin.define({
         if (!quiet) toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
         return;
       }
-      if (direction > 0) {
-        const next = advanceFrom(book, pos, null, BODY_WIDTH, 1, 1);
-        if (!next.moved) {
-          toast("fish: 已经读到结尾了", "info");
-          return;
-        }
-        setPos(next.pos);
-      } else {
-        setPos(backFrom(book, pos, null, BODY_WIDTH, 1, 1).pos);
-      }
-    };
-
-    const save = (): void => {
-      if (!book) {
-        toast("fish: 没有打开的书", "warning");
-        return;
-      }
-      const pos = currentPos();
-      persist();
-      toast(`fish: 已保存 ${pos ? percentOf(pos) : 0}% · ${basename(book.path)}`, "success");
-    };
-
-    /** Move by one mini page: however many lines the widget currently shows. */
-    const stepPage = (direction: 1 | -1): void => {
-      const pos = currentPos();
-      if (!book || !pos) {
-        toast("fish: 先 /fish <文件路径> 打开一本书", "warning");
-        return;
-      }
+      // Advance by the whole visible block, not one wrapped line: the point of
+      // a multi-line mini is to read exactly what is on screen, then turn to the
+      // next portion. With miniLines=1 this is the old one-line behavior.
       const lines = Math.max(1, Math.min(10, view.miniLines));
       if (direction > 0) {
         const next = advanceFrom(book, pos, null, BODY_WIDTH, 1, lines);
@@ -256,6 +230,16 @@ export default Plugin.define({
       } else {
         setPos(backFrom(book, pos, null, BODY_WIDTH, 1, lines).pos);
       }
+    };
+
+    const save = (): void => {
+      if (!book) {
+        toast("fish: 没有打开的书", "warning");
+        return;
+      }
+      const pos = currentPos();
+      persist();
+      toast(`fish: 已保存 ${pos ? percentOf(pos) : 0}% · ${basename(book.path)}`, "success");
     };
 
     const close = (): void => {
@@ -359,31 +343,17 @@ export default Plugin.define({
       commands: [
         {
           id: "fish.next",
-          title: "Fish: next line",
+          title: "Fish: next page",
           bind: "alt+j",
           slash: { name: "fish-next" },
           run: () => step(1, true),
         },
         {
           id: "fish.prev",
-          title: "Fish: previous line",
+          title: "Fish: previous page",
           bind: "alt+k",
           slash: { name: "fish-prev" },
           run: () => step(-1, true),
-        },
-        {
-          id: "fish.page.next",
-          title: "Fish: next mini page",
-          bind: "alt+shift+j",
-          slash: { name: "fish-page-next" },
-          run: () => stepPage(1),
-        },
-        {
-          id: "fish.page.prev",
-          title: "Fish: previous mini page",
-          bind: "alt+shift+k",
-          slash: { name: "fish-page-prev" },
-          run: () => stepPage(-1),
         },
         {
           id: "fish.toggle",
@@ -480,7 +450,7 @@ export default Plugin.define({
           run: () => close(),
         },
       ],
-      bindings: ["fish.next", "fish.prev", "fish.page.next", "fish.page.prev", "fish.toggle", "fish.toggle.h", "fish.find.next"],
+      bindings: ["fish.next", "fish.prev", "fish.toggle", "fish.toggle.h", "fish.find.next"],
     }));
 
     return () => {
